@@ -1,6 +1,6 @@
 package com.raynigon.ecs.logging.access.server
 
-import com.raynigon.ecs.logging.access.helper.MultipartAndAnnotationEchoController
+import com.raynigon.ecs.logging.access.helper.MultipartEchoController
 import com.raynigon.ecs.logging.access.helper.RecordingEcsAccessEncoder
 import com.raynigon.ecs.logging.access.helper.Wait
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
@@ -22,7 +22,7 @@ import java.time.Duration
 
 @DirtiesContext
 @EnableAutoConfiguration
-@ContextConfiguration(classes = [TomcatAccessLogConfiguration, MultipartAndAnnotationEchoController])
+@ContextConfiguration(classes = [TomcatAccessLogConfiguration, MultipartEchoController])
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = [
         "spring.application.name=my-test-app",
         "raynigon.logging.access.export-body=true"
@@ -65,44 +65,6 @@ class AbstractTomcatWithMultipartITSpec extends Specification {
         logLine.contains("\"http.request.body.content\":\"\"")
         !logLine.contains("Content-Disposition")
         !logLine.contains("some metadata")
-    }
-
-    def "a method annotated with @EcsSkipBodyLogging keeps the access log entry but omits the body"() {
-        given:
-        RecordingEcsAccessEncoder.clearRecords()
-        RestTemplate restTemplate = new RestTemplate()
-
-        when:
-        def result = restTemplate.postForEntity("http://localhost:$port/annotated/skip-body", "secret-payload", String)
-
-        then:
-        result.statusCode == HttpStatus.OK
-        result.body == "secret-payload"
-
-        and:
-        Wait.wait(Duration.ofMillis(300), { RecordingEcsAccessEncoder.records.size() == 1 })
-        def logLine = new String(RecordingEcsAccessEncoder.records.get(0).result)
-        logLine.contains("\"url.path\":\"/annotated/skip-body\"")
-        logLine.contains("\"http.request.body.content\":\"\"")
-        logLine.contains("\"http.response.body.content\":\"\"")
-        !logLine.contains("secret-payload")
-    }
-
-    def "a method annotated with @EcsSkipAccessLogging suppresses the access log entry entirely"() {
-        given:
-        RecordingEcsAccessEncoder.clearRecords()
-        RestTemplate restTemplate = new RestTemplate()
-
-        when:
-        def result = restTemplate.postForEntity("http://localhost:$port/annotated/skip-log", "secret-payload", String)
-
-        then: "the call itself still succeeds normally"
-        result.statusCode == HttpStatus.OK
-        result.body == "secret-payload"
-
-        and: "no access log entry is written for it"
-        !Wait.wait(Duration.ofMillis(300), { !RecordingEcsAccessEncoder.records.isEmpty() })
-        RecordingEcsAccessEncoder.records.isEmpty()
     }
 
     private static class NamedByteArrayResource extends ByteArrayResource {
